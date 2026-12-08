@@ -26,13 +26,13 @@ class TransferEngine(
         scope.launch {
             dao.upsert(row(id, providerId, name, "UPLOAD", "QUEUED", 0, size))
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return@launch fail(id, providerId, name, "Cannot read selected file", size)
+                ?: return@launch fail(id, providerId, name, "UPLOAD", "Cannot read selected file", size)
             manager.get(providerId).upload(name, bytes, ProviderPath.root(providerId), UploadMeta(name, mime, size))
                 .collect { event ->
                     when (event) {
                         is TransferEvent.Progress -> dao.upsert(row(id, providerId, name, "UPLOAD", "RUNNING", event.bytesDone, event.bytesTotal))
                         is TransferEvent.Done -> { dao.upsert(row(id, providerId, name, "UPLOAD", "DONE", size, size)); onComplete() }
-                        is TransferEvent.Failed -> fail(id, providerId, name, event.reason, size)
+                        is TransferEvent.Failed -> fail(id, providerId, name, "UPLOAD", event.reason, size)
                     }
                 }
         }
@@ -46,14 +46,14 @@ class TransferEngine(
                 when (event) {
                     is TransferEvent.Progress -> dao.upsert(row(id, fileId.provider, name, "DOWNLOAD", "RUNNING", event.bytesDone, event.bytesTotal))
                     is TransferEvent.Done -> dao.upsert(row(id, fileId.provider, name, "DOWNLOAD", "DONE", size, size))
-                    is TransferEvent.Failed -> fail(id, fileId.provider, name, event.reason, size)
+                    is TransferEvent.Failed -> fail(id, fileId.provider, name, "DOWNLOAD", event.reason, size)
                 }
             }
         }
     }
 
-    private suspend fun fail(id: String, provider: ProviderId, name: String, error: String, size: Long) {
-        dao.upsert(row(id, provider, name, "UPLOAD", "FAILED", 0, size, error))
+    private suspend fun fail(id: String, provider: ProviderId, name: String, direction: String, error: String, size: Long) {
+        dao.upsert(row(id, provider, name, direction, "FAILED", 0, size, error))
     }
 
     private fun row(id: String, provider: ProviderId, name: String, direction: String, state: String,
