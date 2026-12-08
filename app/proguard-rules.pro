@@ -1,0 +1,1 @@
+-keep class com.arca.app.core.db.** { *; }
